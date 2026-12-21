@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write   # needed for the keepalive commit below
+  contents: read
   packages: write
 
 jobs:
@@ -58,12 +58,21 @@ jobs:
           push: true
           tags: ghcr.io/bvnl/baikal:latest
 
-      # GitHub disables scheduled workflows after 60 days without repository
-      # activity. After a successful scheduled build, add an empty commit when
-      # the last commit is older than 45 days. Pushes made with GITHUB_TOKEN do
-      # not start new workflow runs, so this does not retrigger the build.
-      - name: Keep schedule alive
-        if: github.event_name == 'schedule'
+  # GitHub disables scheduled workflows after 60 days without repository
+  # activity. After a successful scheduled build, add an empty commit when the
+  # last commit is older than 45 days. Only this job gets write access, so the
+  # build job above, which runs third-party actions, stays read-only.
+  # Pushes made with GITHUB_TOKEN do not start new workflow runs.
+  keepalive:
+    if: github.event_name == 'schedule'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add keepalive commit when needed
         run: |
           last=$(git log -1 --format=%ct)
           age_days=$(( ($(date +%s) - last) / 86400 ))
